@@ -1,0 +1,711 @@
+---
+title: "R script and output for manuscript: When Drought Happens Matters: Responses of Grassland Productivity and Composition to Dry Periods Depend on Timing and Duration"
+format:
+  html:
+    self-contained: true
+editor: visual
+---
+
+## Packages and other
+
+This analysis uses the following R packages:
+
+-   **tidyverse**
+-   **here**
+-   **lme4**
+-   **LMERConvenienceFunctions**
+-   **lsmeans**
+-   **car**
+-   **lmerTest**
+-   **emmeans**
+-   **multcomp**
+-   **openxlsx**
+-   **MuMIn**
+-   **vegan**
+
+```{r}
+#| label: packages_other
+#| echo: false
+#| warning: false
+#| message: false
+#| results: "hide"
+
+#Upload necessary libraries and data-----------------------
+packages <- c("tidyverse", "here", "lme4", "LMERConvenienceFunctions","lsmeans", "car","lmerTest", "emmeans", "multcomp", "openxlsx", "MuMIn", "vegan")
+lapply(packages, library, character.only = T)
+
+#function to calculate percent difference
+percent_difference <- function(control, treatment) {
+  (abs((control - treatment))) / ((control+treatment)/2) * 100
+}
+```
+
+## Soil Moisture
+
+### Daily continuous - 15 cm cm--------------------------
+
+Results displayed below are based on the following mixed effects model:
+
+`log(Mean Daily Soil Moisture) ~ Treatment * Year + (1 | Block.f)`
+
+**What's displayed**
+
+1.  Code required for running the model
+2.  Model Criticism Plots
+3.  Type II/III ANOVA table
+4.  EMMs by Treatment × Year with compact letter display
+
+```{r}
+#| label: sm_daily_continuous
+#| code-fold: show
+#| warning: false
+#| message: false
+
+
+# Upload and format data
+mean_daily_sm <- read.csv(here("DataFiles", "daily_mean_soilMoisture.csv")) %>%
+  mutate(Block.f = as.factor(Block.f),
+         Plot.f  = as.factor(Plot.f),
+         year.f  = as.factor(year.f))
+
+# Fit mixed model
+sm.daily.mixed <- lmer(mean.log ~ Treatment * year.f + (1 | Block.f),
+                       data = mean_daily_sm, na.action = na.exclude)
+
+# ANOVA table
+sm.daily.anova <- anova(sm.daily.mixed) %>% 
+  rownames_to_column(var = "Fixed Effect(s)") %>% 
+  mutate(`Fixed Effect(s)` = str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+# Estimated marginal means by year
+emm.year <- emmeans(sm.daily.mixed, ~ Treatment * year.f, by = "year.f",
+                    pbkrtest.limit = 10202) %>%
+  cld(Letters = letters) %>%
+  as_tibble()
+```
+
+#### (1) Model Criticism Plots
+
+```{r}
+#| label: sm_daily_diagnostics
+#| echo: false
+#| warning: false
+
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for daily soil moisture model (residual distribution, Q–Q, residuals vs fitted, observed vs fitted)."
+mcp.fnc(sm.daily.mixed)
+```
+
+#### (2) ANOVA
+
+```{r}
+#| label: sm_daily_anova
+#| echo: false
+#| warning: false
+#| message: false
+
+#| tbl-cap: "ANOVA table for daily soil moisture model."
+knitr::kable(sm.daily.anova)
+```
+
+#### (3) EMMs by Treatment × Year
+
+```{r}
+#| label: sm_daily_emm
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: false
+knitr::kable(
+  emm.year,
+  caption = "Estimated marginal means (Treatment × Year) for daily soil moisture."
+)
+```
+
+### Depth Profiles (PR2) --------------------------
+
+**Results displayed below are based on the following mixed effects model:**\
+`sqrt(VWC) ~ Treatment * Depth.f * Year + (1 | Block.f)`
+
+What's displayed
+
+1)  Code required for running model
+2)  Model Criticism Plots
+3)  Type II/III ANOVA table, and
+4)  EMMs by **Year × Depth** with compact letter display
+
+```{r}
+#| label: sm_depth
+#| code-fold: show
+#| warning: false
+#| message: false
+
+SM_PR2_mean <- read.csv(here("DataFiles","SM_PR2.csv"), header=T) %>% 
+  mutate(dates = as.POSIXct(strptime(as.character(Date), "%m/%d/%y") ),
+    Year = as.factor(year(dates)),
+    Block.f = as.factor(Block),
+    Plot.f = as.factor(Plot),
+    Depth.f = as.factor(Depth..mm.)) %>% 
+  group_by(Date, Block, Plot, Treatment, Depth..mm., Block.f,Plot.f, Depth.f, Year) %>% 
+  summarise(mean = mean(Soil.Moisture, na.rm=T),
+            log.mean = log(mean),
+            sqrt.mean= sqrt(mean))
+
+sm.pr2.mean.mixed <- lmer(sqrt.mean~Treatment*Depth.f*Year+ 
+                            (1|Block.f)
+                          , data=SM_PR2_mean)
+
+
+sm.pr2.anova <- anova(sm.pr2.mean.mixed) %>% 
+  rownames_to_column(var = "Fixed Effect(s)") %>% 
+  mutate(`Fixed Effect(s)` = str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+
+#look into how to present this information better, maybe subset by year or something.
+emm.year.depth <- emmeans(sm.pr2.mean.mixed,~Treatment*Depth.f*Year, by = c("Year","Depth.f")) %>% 
+  cld(Letters = letters) %>% 
+  as_tibble()
+```
+
+#### (1) Model Criticism Plots
+
+```{r}
+#| label: sm_depth-diagnostics
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for PR2 depth model (residual distribution, Q–Q, residuals vs fitted, observed vs fitted)."
+#| fig-show: hold
+#| layout-ncol: 2
+mcp.fnc(sm.pr2.mean.mixed)
+```
+
+#### (2) ANOVA
+
+```{r}
+#| label: sm_depth-tables_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for PR2 depth model."
+knitr::kable(sm.pr2.anova)
+```
+
+#### (3) EMMs by **Year × Depth**
+
+```{r}
+#| label: sm_depth-tables_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(
+  dplyr::slice_head(emm.year.depth, n = 100),
+  caption = "Estimated marginal means (Treatment by Year × Depth)."
+)
+```
+
+## ANPP (Max Harvest)
+
+Results displayed below are based on the following mixed effects models:
+
+1)  **Treatment model:** `log(ANPP) ~ Treatment * Year + (1 | Block.f)`
+2)  **Timing model:** `log(ANPP) ~ E *Mid*L* Year + (1 | Block.f)`\
+3)  **Length model:** `log(ANPP) ~ poly(Length, 2) * Year + (1 | Block.f)`
+
+**What's displayed**
+
+-   Code required for running models\
+-   Model Criticism Plots\
+-   Type II/III ANOVA tables\
+-   EMMs (Treatment × Year; E×Mid, L, and Mid)
+
+```{r}
+#| label: anpp_models
+#| code-fold: show
+#| warning: false
+#| message: false
+
+# Upload data
+BH.ANPP <- readr::read_csv(here::here("DataFiles", "BH_ANPP_max.csv")) %>% 
+  dplyr::mutate(
+    Block.F = as.factor(Block.F),
+    E       = as.factor(E),
+    Mid     = as.factor(Mid),
+    L       = as.factor(L),
+    year.f  = as.factor(year.f)
+  )
+
+## (1) Treatment model
+BH.lmer.treat <- lmer(log.Total ~ Treatment * year.f + (1 | Block.F), data = BH.ANPP)
+
+BH.lmer.treat.anova <- anova(BH.lmer.treat) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+emm.BH.treat <- emmeans(BH.lmer.treat, ~ Treatment) %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble()
+
+emm.BH.year <- emmeans(BH.lmer.treat, ~ year.f) %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble()
+
+## (2) Timing model
+BH_lmer.bme <- lmer(log.Total ~ E * Mid * L * year.f + (1 | Block.F), data = BH.ANPP)
+
+BH_lmer.bme.anova <- anova(BH_lmer.bme) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+emm.bh.em <- emmeans(BH_lmer.bme, ~ E * Mid) %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble() %>% 
+  dplyr::mutate(EM = paste(E, Mid, sep = "-"))
+
+emm.bh.l <- emmeans(BH_lmer.bme, ~ L) %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble()
+
+emm.bh.m <- emmeans(BH_lmer.bme, ~ Mid) %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble()
+
+## (3) Length model
+BH_length.poly <- lmer(log.Total ~ poly(Length, 2) * year.f + (1 | Block.F), data = BH.ANPP)
+
+BH_lmer.length.anova <- anova(BH_length.poly) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+# (optional) R² for length model
+anpp_len_r2 <- MuMIn::r.squaredGLMM(BH_length.poly)
+```
+
+(1) Model Criticism Plots — Treatment
+
+```{r}
+#| label: anpp_treat_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for ANPP Treatment model."
+mcp.fnc(BH.lmer.treat)
+```
+
+(2) ANOVA — Treatment
+
+```{r}
+#| label: anpp_treat_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for ANPP Treatment model."
+knitr::kable(BH.lmer.treat.anova)
+```
+
+(3) EMMs — Treatment
+
+```{r}
+#| label: anpp_treat_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.BH.treat, caption = "Estimated marginal means for Treatment (ANPP).")
+knitr::kable(emm.BH.year,  caption = "Estimated marginal means by Year (ANPP).")
+```
+
+(4) Model Criticism Plots — Timing
+
+```{r}
+#| label: anpp_time_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for ANPP Timing model."
+mcp.fnc(BH_lmer.bme)
+```
+
+(5) ANOVA — Timing
+
+```{r}
+#| label: anpp_time_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for ANPP Timing model (E × Mid × L × Year)."
+knitr::kable(BH_lmer.bme.anova)
+```
+
+(6) EMMs — Timing
+
+```{r}
+#| label: anpp_time_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.bh.em, caption = "Estimated marginal means for E × Mid (ANPP).")
+knitr::kable(emm.bh.l,  caption = "Estimated marginal means for L (ANPP).")
+knitr::kable(emm.bh.m,  caption = "Estimated marginal means for Mid (ANPP).")
+```
+
+(7) Model Criticism Plots — Length
+
+```{r}
+#| label: anpp_len_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for ANPP Length model."
+mcp.fnc(BH_length.poly)
+```
+
+(8) ANOVA — Length
+
+```{r}
+#| label: anpp_len_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for ANPP Length model (poly(Length, 2) × Year)."
+knitr::kable(BH_lmer.length.anova)
+```
+
+(9) R² — Length (optional)
+
+```{r}
+#| label: anpp_len_r2tbl
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(as.data.frame(anpp_len_r2), caption = "Marginal and conditional R² for ANPP Length model.")
+```
+
+## Community Analysis — Simpson Diversity
+
+Results displayed below are based on the following mixed effects models:
+
+-   **Treatment model:** `simp ~ Treatment * Year + (1 | Block.f)`\
+-   **Timing model:** `simp ~ E * Mid * L * Year + (1 | Block.f)`\
+-   **Length model:** `simp ~ poly(Length, 2) * Year + (1 | Block.f)`
+
+**What's displayed**
+
+-   Code required for running models\
+-   Model Criticism Plots\
+-   Type II/III ANOVA tables\
+-   EMMs (Treatment × Year; Mid × L within Year)
+
+```{r}
+#| label: pc_diversity_models
+#| code-fold: show
+#| warning: false
+#| message: false
+
+# Load data
+PC_diversity <- readr::read_csv(here::here("DataFiles", "PC_diversity.csv")) %>% 
+  dplyr::mutate_at(c("Block.f", "Plot.f", "year.f", "month.f", "E", "Mid", "L"), factor)
+
+## (1) Treatment model
+PC.lmer.treat <- lmer(simp ~ Treatment * year.f + (1 | Block.f), data = PC_diversity)
+
+PC.lmer.treat.anova <- anova(PC.lmer.treat) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+emm.PC.treat <- emmeans(PC.lmer.treat, ~ Treatment * year.f, by = "year.f") %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble()
+
+## (2) Timing model
+PC.lmer.eml <- lmer(simp ~ E * Mid * L * year.f + (1 | Block.f), data = PC_diversity)
+
+PC.lmer.eml.anova <- anova(PC.lmer.eml) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+emm.PC.eml <- emmeans(PC.lmer.eml, ~ Mid * L * year.f, by = "year.f") %>% 
+  multcomp::cld(Letters = letters) %>% 
+  tibble::as_tibble() %>% 
+  dplyr::mutate(ML = paste(Mid, L, sep = "-"))
+
+## (3) Length model
+PC.lmer.length <- lmer(simp ~ poly(Length, 2) * year.f + (1 | Block.f), data = PC_diversity)
+
+PC.lmer.length.anova <- anova(PC.lmer.length) %>% 
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>% 
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+# Optional R² for the length model
+pc_len_r2 <- MuMIn::r.squaredGLMM(PC.lmer.length)
+```
+
+## Plant Functional Types (PFT)
+
+Results displayed below are based on the following mixed effects models:
+
+-   **All lifeforms (Treatment × Lifeform × Year):** `proportion_lifeform ~ Treatment * Lifeform * Year + (1 | Block)`
+-   **Grasses — Treatment:** `proportion_lifeform ~ Treatment * Year + (1 | Block)`
+-   **Grasses — Timing:** `proportion_lifeform ~ E * Mid * L * Year + (1 | Block)`
+-   **Grasses — Length:** `proportion_lifeform ~ poly(Length, 2) * Year + (1 | Block)`
+-   **Forbs — Treatment:** `proportion_lifeform ~ Treatment * Year + (1 | Block)`
+-   **Forbs — Timing:** `proportion_lifeform ~ E * Mid * L * Year + (1 | Block)`
+-   **Forbs — Length:** `proportion_lifeform ~ poly(Length, 2) * Year + (1 | Block)`
+
+**What's displayed**
+
+-   Code required for running models\
+-   Model Criticism Plots\
+-   Type II/III ANOVA tables\
+-   EMMs (as in your script)
+
+```{r}
+#| label: pft_models
+#| code-fold: show
+#| warning: false
+#| message: false
+
+# Data
+PC_PFT <- readr::read_csv(here::here("DataFiles", "PC_PFT.csv")) %>% 
+  dplyr::mutate_at(c("Block.f", "Plot.f", "year.f", "month.f", "E", "Mid", "L"), factor)
+
+# -------------------------
+# All lifeforms: Treatment × Lifeform × Year
+# -------------------------
+lifeform_lmer.treat <- lmer(proportion_lifeform ~ Treatment * Lifeform * year.f + (1 | Block),
+                            data = PC_PFT)
+
+lifeform_lmer.treat.anova <- anova(lifeform_lmer.treat) %>%
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>%
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+emm.PFT.treat <- emmeans(lifeform_lmer.treat, ~ Treatment * Lifeform, alpha = .05) %>%
+  multcomp::cld(Letters = letters) %>%
+  tibble::as_tibble()
+
+# Convenience subsets
+grass <- subset(PC_PFT, Lifeform == "Grass")
+forb  <- subset(PC_PFT, Lifeform == "Forb")
+
+# -------------------------
+# Grasses
+# -------------------------
+Grass_lmer.treat  <- lmer(proportion_lifeform ~ Treatment * year.f + (1 | Block), data = grass)
+
+grass_lmer.eml    <- lmer(proportion_lifeform ~ E * Mid * L * year.f + (1 | Block), data = grass)
+
+emm.grass.el <- emmeans(grass_lmer.eml, ~ E * L) %>%
+  multcomp::cld(Letters = letters) %>%
+  tibble::as_tibble() %>%
+  dplyr::mutate(EL = paste(E, L, sep = "-"), PFT = "Grass")
+
+grass_lmer.length <- lmer(proportion_lifeform ~ poly(Length, 2) * year.f + (1 | Block), data = grass)
+
+grass_lmer.eml.anova <- anova(grass_lmer.eml) %>%
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>%
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+grass_lmer.length.anova <- anova(grass_lmer.length) %>%
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>%
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+# -------------------------
+# Forbs
+# -------------------------
+Forb_lmer.treat <- lmer(proportion_lifeform ~ Treatment * year.f + (1 | Block), data = forb)
+
+emm.Forb.treat <- emmeans(Forb_lmer.treat, ~ Treatment) %>%
+  multcomp::cld(Letters = letters) %>%
+  tibble::as_tibble()
+
+Forb_lmer.eml <- lmer(proportion_lifeform ~ E * Mid * L * year.f + (1 | Block), data = forb)
+
+emm.Forb.el <- emmeans(Forb_lmer.eml, ~ E * L) %>%
+  multcomp::cld(Letters = letters) %>%
+  tibble::as_tibble() %>%
+  dplyr::mutate(EL = paste(E, L, sep = "-"), PFT = "Forb")
+
+Forb_lmer.length <- lmer(proportion_lifeform ~ poly(Length, 2) * year.f + (1 | Block), data = forb)
+
+Forb_lmer.eml.anova <- anova(Forb_lmer.eml) %>%
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>%
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+Forb_lmer.length.anova <- anova(Forb_lmer.length) %>%
+  tibble::rownames_to_column(var = "Fixed Effect(s)") %>%
+  dplyr::mutate(`Fixed Effect(s)` = stringr::str_replace(`Fixed Effect(s)`, "year.f", "Year"))
+
+# Normality check noted in your script
+forb_shapiro <- shapiro.test(resid(Forb_lmer.eml))
+```
+
+(1) Model Criticism Plots — All lifeforms (Treatment × Lifeform × Year)
+
+```{r}
+#| label: pft_all_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for PFT — All lifeforms model."
+mcp.fnc(lifeform_lmer.treat)
+```
+
+(2) ANOVA — All lifeforms (Treatment × Lifeform × Year)
+
+```{r}
+#| label: pft_all_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for PFT — All lifeforms model."
+knitr::kable(lifeform_lmer.treat.anova)
+```
+
+(3) EMMs — Treatment × Lifeform
+
+```{r}
+#| label: pft_all_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.PFT.treat, caption = "Estimated marginal means for Treatment × Lifeform (PFT).")
+```
+
+(4) Model Criticism Plots — Grasses (Treatment)
+
+```{r}
+#| label: pft_grass_treat_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Grasses — Treatment model."
+mcp.fnc(Grass_lmer.treat)
+```
+
+(5) Model Criticism Plots — Grasses (Timing)
+
+```{r}
+#| label: pft_grass_time_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Grasses — E × Mid × L × Year model."
+mcp.fnc(grass_lmer.eml)
+```
+
+(6) ANOVA — Grasses (Timing)
+
+```{r}
+#| label: pft_grass_time_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for Grasses — E × Mid × L × Year model."
+knitr::kable(grass_lmer.eml.anova)
+```
+
+(7) EMMs — Grasses (E × L)
+
+```{r}
+#| label: pft_grass_time_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.grass.el, caption = "Estimated marginal means for Grasses: E × L.")
+```
+
+(8) Model Criticism Plots — Grasses (Length)
+
+```{r}
+#| label: pft_grass_len_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Grasses — Length model."
+mcp.fnc(grass_lmer.length)
+```
+
+(9) ANOVA — Grasses (Length)
+
+```{r}
+#| label: pft_grass_len_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for Grasses — poly(Length, 2) × Year."
+knitr::kable(grass_lmer.length.anova)
+```
+
+(10) Model Criticism Plots — Forbs (Treatment)
+
+```{r}
+#| label: pft_forb_treat_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Forbs — Treatment model."
+mcp.fnc(Forb_lmer.treat)
+```
+
+(11) EMMs — Forbs (Treatment)
+
+```{r}
+#| label: pft_forb_treat_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.Forb.treat, caption = "Estimated marginal means for Forbs: Treatment.")
+```
+
+(12) Model Criticism Plots — Forbs (Timing)
+
+```{r}
+#| label: pft_forb_time_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Forbs — E × Mid × L × Year model."
+mcp.fnc(Forb_lmer.eml)
+```
+
+(13) ANOVA — Forbs (Timing)
+
+```{r}
+#| label: pft_forb_time_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for Forbs — E × Mid × L × Year model."
+knitr::kable(Forb_lmer.eml.anova)
+```
+
+(14) EMMs — Forbs (E × L)
+
+```{r}
+#| label: pft_forb_time_emm
+#| echo: false
+#| warning: false
+#| message: false
+knitr::kable(emm.Forb.el, caption = "Estimated marginal means for Forbs: E × L.")
+```
+
+(15) Model Criticism Plots — Forbs (Length)
+
+```{r}
+#| label: pft_forb_len_diag
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-cap: "Model criticism plots (`mcp.fnc`) for Forbs — Length model."
+mcp.fnc(Forb_lmer.length)
+```
+
+(16) ANOVA — Forbs (Length)
+
+```{r}
+#| label: pft_forb_len_anova
+#| echo: false
+#| warning: false
+#| message: false
+#| tbl-cap: "ANOVA table for Forbs — poly(Length, 2) × Year."
+knitr::kable(Forb_lmer.length.anova)
+```
